@@ -1,15 +1,19 @@
 import "./ChatWindow.css";
 import Chat from "./Chat.jsx";
 import { MyContext } from "./MyContext.jsx";
-import { useContext, useState, useEffect } from "react";
+import { useContext, useState } from "react";
 import { ScaleLoader } from "react-spinners";
 
 function ChatWindow() {
-    const {prompt, setPrompt, reply, setReply, currThreadId, prevChats, setPrevChats, setNewChat} = useContext(MyContext);
+    const {prompt, setPrompt, setReply, currThreadId, setPrevChats, setNewChat} = useContext(MyContext);
     const [loading, setLoading] = useState(false);
     const [isOpen, setIsOpen] = useState(false);
+    const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
     const getReply = async () => {
+        const message = prompt.trim();
+        if (!message || loading) return;
+
         setLoading(true);
         setNewChat(false);
 
@@ -19,40 +23,30 @@ function ChatWindow() {
                 "Content-Type": "application/json"
             },
             body: JSON.stringify({
-                message: prompt,
+                message,
                 threadId: currThreadId
             })
         };
 
         try {
-            const response = await fetch("http://localhost:8080/api/chat", options);
+            const response = await fetch(`${API_URL}/api/chat`, options);
             const res = await response.json();
-            console.log(res);
-            setReply(res.reply);
+            if (!response.ok) throw new Error(res.error || "Failed to get reply");
+
+            setPrevChats(prevChats => [
+                ...prevChats,
+                { role: "user", content: message },
+                { role: "assistant", content: res.assistantReply }
+            ]);
+            setReply(res.assistantReply);
         } catch (err) {
             console.log(err);
+            setReply(null);
+        } finally {
+            setLoading(false);
+            setPrompt("");
         }
-        setLoading(false);
     };
-
-    //Append new chat to prevChats
-    useEffect(() => {
-        if(prompt && reply) {
-            setPrevChats(prevChats => (
-                [...prevChats, {
-                    role: "user",
-                    content: prompt
-                }, {
-                    role: "assistant",
-                    content: reply
-                }]
-            ));
-        }
-
-        setPrompt("");
-
-    }, [reply]);
-
 
     const handleProfileClick  = () => {
         setIsOpen(!isOpen);
@@ -94,10 +88,14 @@ function ChatWindow() {
                     <input placeholder="Ask anything"
                        value={prompt}
                        onChange={(e) => setPrompt(e.target.value)}
-                       onKeyDown={(e) => e.key === 'Enter' ? getReply : ''}
+                       onKeyDown={(e) => {
+                           if (e.key === "Enter") getReply();
+                       }}
                     >
                     </input>
-                    <div id="submit" onClick={setReply}><i className="fa-mosaic fa-solid fa-paper-plane"></i></div>
+                    <button id="submit" type="button" onClick={getReply} disabled={loading || !prompt.trim()} aria-label="Send message">
+                        <i className="fa-solid fa-paper-plane"></i>
+                    </button>
                 </div>
                 <p className="info">
                     SigmaGPT can make mistakes. Check important info. see Cookie Preferences.

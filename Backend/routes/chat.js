@@ -22,8 +22,7 @@ router.post("/test", async (req, res) => {
 //Get all threads
 router.get("/thread", async(req, res) => {
     try {
-        const threads = (await Thread.find({})).toSorted({updatedAt: -1});
-        //descending order of updatedAt...most recent data on top
+        const threads = await Thread.find({}).sort({ updatedAt: -1 }).lean();
         res.json(threads);
     } catch (err) {
         console.log(err);
@@ -64,10 +63,11 @@ router.delete("/thread/:threadId", async(req, res) => {
 });
 
 router.post("/chat", async(req, res) => {
-    const {threadId, message} = req.body;
+    const {threadId} = req.body;
+    const message = typeof req.body.message === "string" ? req.body.message.trim() : "";
 
     if(!threadId || !message) {
-        res.status(400).json({error: "missing required fields"});
+        return res.status(400).json({error: "missing required fields"});
     }
 
     try {
@@ -93,7 +93,8 @@ router.post("/chat", async(req, res) => {
         res.json({assistantReply});
     } catch(err) {
         console.log(err);
-        res.status(500).json({ error: "something went wrong" });
+        const status = err.message === "OPENAI_API_KEY is not configured" ? 503 : 502;
+        res.status(status).json({ error: err.message || "something went wrong" });
     }
 });
 

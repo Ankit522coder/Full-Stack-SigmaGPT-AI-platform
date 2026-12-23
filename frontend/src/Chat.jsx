@@ -10,63 +10,41 @@ import 'highlight.js/styles/github-dark.css'; // Import the GitHub style for syn
 
 function Chat() {
     const {newChat, prevChats, reply} = useContext(MyContext);
-    const [latestReply, setLatestReply] = useState(null);
+    const [typingState, setTypingState] = useState({ reply: null, content: "" });
 
 
     useEffect(() => {
-        if(reply === null) {
-            setLatestReply(null);
-            return;
-        }
+        if (!reply) return;
 
-
-        if(!prevChats?.length) return;
-
-        const content = reply.split(" ");//individual words
-
+        const words = reply.split(" ");
         let idx = 0;
         const interval = setInterval(() => {
-            setLatestReply(content.slice(0, idx+1).join(" "));
-
             idx++;
-            if(idx >= content.length) clearInterval(interval);
+            setTypingState({ reply, content: words.slice(0, idx + 1).join(" ") });
+            if (idx >= words.length - 1) clearInterval(interval);
         }, 40);
 
         return () => clearInterval(interval);
+    }, [reply])
 
-    }, [prevChats, reply])
+    const latestReply = typingState.reply === reply ? typingState.content : null;
 
     return (
         <>
             {newChat && <h1>Start a New Chat!</h1>}
             <div className="chats">
                 {
-                    prevChats?.slice(0, -1).map((chat, idx) => {
-                        <div className={chat.role === "user"? "userDiv" : "gptDiv"} key={idx}>
+                    prevChats?.map((chat, idx) => (
+                        <div className={chat.role === "user"? "userDiv" : "gptDiv"} key={`${chat.role}-${idx}`}>
                             {
                                 chat.role === "user"?
                                 <p className="userMessage">{chat.content}</p> :
-                                <ReactMarkdown rehypePlugins={[rehypeHighlight]}>{chat.content}</ReactMarkdown>
+                                <ReactMarkdown rehypePlugins={[rehypeHighlight]}>
+                                    {idx === prevChats.length - 1 && latestReply !== null ? latestReply : chat.content}
+                                </ReactMarkdown>
                             }
                         </div>
-
-                    })
-                }
-
-                {
-                    prevChats.length > 0 && (
-                        <>
-                          {
-                            latestReply === null ? 
-                              <div className="gptDiv" key={"non-typing"}>
-                                <ReactMarkdown rehypePlugins={[rehypeHighlight]}>{prevChats[prevChats.length - 1].content}</ReactMarkdown>
-                              </div> :
-                              <div className="gptDiv" key={"typing"}>
-                                <ReactMarkdown rehypePlugins={[rehypeHighlight]}>{latestReply}</ReactMarkdown>
-                              </div>
-                          }
-                        </>
-                    )
+                    ))
                 }
 
                 

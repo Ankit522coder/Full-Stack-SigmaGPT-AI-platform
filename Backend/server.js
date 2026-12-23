@@ -5,26 +5,52 @@ import mongoose from "mongoose";
 import chatRoutes from "./routes/chat.js";
 
 const app = express();
-const PORT = 8080;
+const PORT = process.env.PORT || 8080;
 
 app.use(express.json());
 app.use(cors());
 
 app.use("/api", chatRoutes);
+app.get("/health", (req, res) => {
+    res.json({
+        status: "ok",
+        database: mongoose.connection.readyState === 1 ? "connected" : "disconnected"
+    });
+});
 
-app.listen(PORT, () => {
-    console.log(`server running on ${PORT}`);
-    connectDB();
+app.use((req, res) => {
+    res.status(404).json({ error: "Route not found" });
+});
+
+app.use((error, req, res, next) => {
+    if (error instanceof SyntaxError && "body" in error) {
+        return res.status(400).json({ error: "Invalid JSON body" });
+    }
+
+    console.error(error);
+    return res.status(500).json({ error: "Internal server error" });
 });
 
 const connectDB = async () => {
     try {
+        if (!process.env.MONGODB_URI) {
+            throw new Error("MONGODB_URI is not configured");
+        }
         await mongoose.connect(process.env.MONGODB_URI);
         console.log("Connected to Database!");
     } catch (error) {
-        console.log("Error connecting to Database:", error);
+        console.error("Error connecting to Database:", error.message);
+        process.exitCode = 1;
     }
 }
+
+connectDB().then(() => {
+    if (mongoose.connection.readyState === 1) {
+        app.listen(PORT, () => {
+            console.log(`server running on ${PORT}`);
+        });
+    }
+});
 
 // app.post("/test", async (req, res) => {
 //     const options = {

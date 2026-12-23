@@ -9,7 +9,7 @@ import { v1 as uuid } from 'uuid';
 function App() {
   const [prompt, setPrompt] = useState("");
   const [reply, setReply] = useState(null);
-  const [currThreadId, setCurrThreadId] = useState(uuidv1());
+  const [currThreadId, setCurrThreadId] = useState(() => uuid());
   const [prevChats, setPrevChats] = useState( [] );//stores all chats of curr threads
   const [newChat, setNewChat] = useState(true);
   const [allThreads, setAllThreads] = useState( [] );
@@ -25,7 +25,7 @@ function App() {
   
   return (
     <div className="app">
-      <MyContext.Provider values = {providerValues}>
+      <MyContext.Provider value={providerValues}>
          <Sidebar></Sidebar>
          <ChatWindow></ChatWindow>
       </MyContext.Provider>
