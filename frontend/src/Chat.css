@@ -1,37 +1,74 @@
-.chats{
-    box-sizing: border-box;
+.chats {
     flex: 1;
     min-height: 0;
     width: 100%;
-    max-width: 700px;
+    max-width: 800px;
     overflow-y: auto;
-    padding: 1rem;
+    padding: 24px 28px 32px;
+    scrollbar-color: #555 transparent;
+    scrollbar-width: thin;
 }
 
 .userDiv {
     display: flex;
     justify-content: flex-end;
-    font-size: 0.9rem;
+    margin-bottom: 24px;
+    font-size: 1rem;
 }
 
 .gptDiv {
     text-align: left;
-    font-size: 0.9rem;
+    margin-bottom: 24px;
+    font-size: 1rem;
+    line-height: 1.65;
 }
 
 .userMessage {
-    background-color: #323232;
-    padding: 10px 20px;
-    border-radius: 14px;
-    margin-left: 15rem;
-    max-width: 500px;
+    background-color: #303030;
+    padding: 12px 18px;
+    border-radius: 22px;
+    margin: 0;
+    max-width: 80%;
     width: fit-content;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
 }
 
 .hljs {
     border-radius: 14px !important;
 }
 
+.gptDiv p {
+    margin: 0 0 1rem;
+}
+
+.gptDiv p:last-child {
+    margin-bottom: 0;
+}
+
+.gptDiv ul,
+.gptDiv ol {
+    padding-left: 1.5rem;
+}
+
+.gptDiv pre {
+    padding: 16px;
+    overflow-x: auto;
+    border-radius: 14px;
+    background: #171717;
+}
+
 pre {
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+    .chats {
+        padding: 20px 16px 24px;
+    }
+
+    .userMessage {
+        max-width: 90%;
+    }
 }

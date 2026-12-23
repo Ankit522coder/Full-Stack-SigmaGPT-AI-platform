@@ -1,6 +1,6 @@
 import express from "express";
 import Thread from "../models/Thread.js";
-import getOpenAIAPIResponse from "../utils/openai.js";
+import getOpenRouterResponse from "../utils/openai.js";
 
 const router = express.Router();
 
@@ -74,26 +74,30 @@ router.post("/chat", async(req, res) => {
         let thread = await Thread.findOne({threadId});
 
         if(!thread) {
-            //create a new thread in Db
             thread = new Thread({
                 threadId,
-                title: message,
-                messages: [{role: "user", content: message}]
+                title: message
             });
-        } else {
-            thread.messages.push({role: "user", content: message});
         }
 
-        const assistantReply = await getOpenAIAPIResponse(message);
+        const messages = thread.messages.map(({ role, content, reasoning_details }) => ({
+            role,
+            content,
+            ...(reasoning_details === undefined ? {} : { reasoning_details })
+        }));
+        messages.push({ role: "user", content: message });
 
-        thread.messages.push({role: "assistant", content: assistantReply});
+        const assistantMessage = await getOpenRouterResponse(messages);
+
+        thread.messages.push({ role: "user", content: message });
+        thread.messages.push(assistantMessage);
         thread.updatedAt = new Date();
 
         await thread.save();
-        res.json({assistantReply});
+        res.json({assistantReply: assistantMessage.content});
     } catch(err) {
         console.log(err);
-        const status = err.message === "OPENAI_API_KEY is not configured" ? 503 : 502;
+        const status = err.message === "OPENROUTER_API_KEY is not configured" ? 503 : 502;
         res.status(status).json({ error: err.message || "something went wrong" });
     }
 });

@@ -1,39 +1,56 @@
 import "dotenv/config";
 
-const getOpenAIResponse = async(message) => {
-    if (!process.env.OPENAI_API_KEY) {
-        throw new Error("OPENAI_API_KEY is not configured");
+const getOpenRouterResponse = async(messages) => {
+    if (!process.env.OPENROUTER_API_KEY) {
+        throw new Error("OPENROUTER_API_KEY is not configured");
     }
 
     const options = {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
-            "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`
+            "Authorization": `Bearer ${process.env.OPENROUTER_API_KEY}`
         },
         body: JSON.stringify({
-            model: "gpt-4o-mini",
-            messages: [{
-                role: "user",
-                content: message.trim()
-            }]
+            model: process.env.OPENROUTER_MODEL || "~recursive/flint-latest:free",
+            messages,
+            reasoning: { enabled: true }
         })
     };
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", options);
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", options);
     const data = await response.json();
 
     if (!response.ok) {
-        const apiMessage = data?.error?.message || "OpenAI request failed";
-        throw new Error(apiMessage);
+        const apiError = data?.error || {};
+        const metadata = apiError.metadata || {};
+        const providerDetails = metadata.raw;
+        const requestId = response.headers.get("x-openrouter-request-id");
+        const details = [
+            apiError.message || "OpenRouter request failed",
+            metadata.provider_name && `Provider: ${metadata.provider_name}`,
+            metadata.provider_code && `Provider code: ${metadata.provider_code}`,
+            providerDetails && `Provider details: ${
+                typeof providerDetails === "string" ? providerDetails : JSON.stringify(providerDetails)
+            }`,
+            apiError.code && `OpenRouter code: ${apiError.code}`,
+            requestId && `Request ID: ${requestId}`
+        ].filter(Boolean);
+
+        throw new Error(details.join(" | "));
     }
 
-    const reply = data?.choices?.[0]?.message?.content;
+    const assistantMessage = data?.choices?.[0]?.message;
+    const reply = assistantMessage?.content;
     if (!reply) {
-        throw new Error("OpenAI returned an empty response");
+        throw new Error("OpenRouter returned an empty response");
     }
 
-    return reply;
+    return {
+        role: "assistant",
+        content: reply,
+        reasoning_details: assistantMessage.reasoning_details
+    };
 }
 
-export default getOpenAIResponse;
+export default getOpenRouterResponse;

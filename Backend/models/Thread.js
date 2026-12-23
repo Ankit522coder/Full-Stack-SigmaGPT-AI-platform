@@ -10,6 +10,10 @@ const MessageSchema = new mongoose.Schema({
         type: String,
         required: true
     },
+    reasoning_details: {
+        type: mongoose.Schema.Types.Mixed,
+        default: undefined
+    },
     timestamp: {
         type: Date,
         default: Date.now
