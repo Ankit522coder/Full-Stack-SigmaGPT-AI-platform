@@ -12,6 +12,11 @@ function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
     } = useContext(MyContext);
     const [loading, setLoading] = useState(false);
     const [openDropdown, setOpenDropdown] = useState(null);
+    const [models, setModels] = useState([]);
+    const [selectedModel, setSelectedModel] = useState(
+        () => localStorage.getItem("sigma_selected_model") || ""
+    );
+    const [modelsError, setModelsError] = useState("");
     const [isStartingRecording, setIsStartingRecording] = useState(false);
     const [isRecording, setIsRecording] = useState(false);
     const [isTranscribing, setIsTranscribing] = useState(false);
@@ -26,6 +31,41 @@ function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
     const stopRequestedRef = useRef(false);
     const flushTimeoutRef = useRef(null);
     const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+
+    useEffect(() => {
+        let active = true;
+
+        const loadModels = async () => {
+            try {
+                const response = await fetch(`${API_URL}/api/models`, {
+                    headers: { Authorization: `Bearer ${authToken}` }
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Failed to load models");
+                if (!Array.isArray(result.models) || typeof result.defaultModel !== "string") {
+                    throw new Error("The server returned an invalid model list");
+                }
+
+                const savedModel = localStorage.getItem("sigma_selected_model");
+                const model = result.models.some(option => option.id === savedModel)
+                    ? savedModel
+                    : result.defaultModel;
+                if (active) {
+                    setModels(result.models);
+                    setSelectedModel(model);
+                    localStorage.setItem("sigma_selected_model", model);
+                    setModelsError("");
+                }
+            } catch (error) {
+                if (active) setModelsError(error.message || "Failed to load models");
+            }
+        };
+
+        loadModels();
+        return () => {
+            active = false;
+        };
+    }, [API_URL, authToken]);
 
     const cleanupAudioCapture = useCallback(() => {
         if (audioProcessorRef.current) {
@@ -88,6 +128,7 @@ function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
         const message = prompt.trim();
         if (!message || loading || isStartingRecording || isRecording || isTranscribing) return;
 
+        const requestModel = models.find(model => model.id === selectedModel)?.id;
         setLoading(true);
         setNewChat(false);
 
@@ -99,7 +140,8 @@ function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
             },
             body: JSON.stringify({
                 message,
-                threadId: currThreadId
+                threadId: currThreadId,
+                ...(requestModel ? { model: requestModel } : {})
             })
         };
 
@@ -126,6 +168,12 @@ function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
     const toggleDropdown = (dropdown) => {
         setOpenDropdown(current => current === dropdown ? null : dropdown);
     }
+
+    const chooseModel = (modelId) => {
+        setSelectedModel(modelId);
+        localStorage.setItem("sigma_selected_model", modelId);
+        setOpenDropdown(null);
+    };
 
     const startNewChat = () => {
         setNewChat(true);
@@ -385,6 +433,11 @@ function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
                             aria-expanded={openDropdown === "brand"}
                         >
                             SigmaGPT
+                            {models.length > 0 && (
+                                <span className="selectedModelName">
+                                    {models.find(model => model.id === selectedModel)?.name}
+                                </span>
+                            )}
                             <svg
                                 xmlns="http://www.w3.org/2000/svg"
                                 viewBox="0 0 20 20"
@@ -399,6 +452,28 @@ function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
                         </button>
                         {openDropdown === "brand" && (
                             <div className="brandDropdown" role="menu" aria-label="SigmaGPT options">
+                                <div className="modelOptionsHeading">Model</div>
+                                <div className="modelOptions">
+                                    {models.map(model => (
+                                        <button
+                                            key={model.id}
+                                            type="button"
+                                            role="menuitemradio"
+                                            aria-checked={selectedModel === model.id}
+                                            className="dropDownItem modelOption"
+                                            onClick={() => chooseModel(model.id)}
+                                        >
+                                            <span>{model.name}</span>
+                                            {selectedModel === model.id && <i className="fa-solid fa-check" aria-hidden="true"></i>}
+                                        </button>
+                                    ))}
+                                    {models.length === 0 && (
+                                        <div className="modelOptionsMessage" role={modelsError ? "alert" : "status"}>
+                                            {modelsError || "Loading models…"}
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="brandDropdownDivider"></div>
                                 <button type="button" role="menuitem" className="dropDownItem" onClick={startNewChat}>
                                     <i className="fa-solid fa-plus"></i>
                                     New chat
@@ -502,7 +577,9 @@ function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
                     </p>
                 )}
                 <p className="info">
-                    SigmaGPT can make mistakes. Check important info. see Cookie Preferences.
+                    {modelsError
+                        ? `Model list unavailable: ${modelsError}. Chat will use the configured default model.`
+                        : "SigmaGPT can make mistakes. Check important info. see Cookie Preferences."}
                 </p>
 
             </div>

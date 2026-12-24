@@ -1,8 +1,19 @@
 import express from "express";
 import Thread from "../models/Thread.js";
-import getOpenRouterResponse from "../utils/openai.js";
+import getOpenRouterResponse, {
+    getAvailableModels,
+    getDefaultModel,
+    getModelDefinition
+} from "../utils/openai.js";
 
 const router = express.Router();
+
+router.get("/models", (_req, res) => {
+    res.json({
+        models: getAvailableModels().map(({ id, name }) => ({ id, name })),
+        defaultModel: getDefaultModel()
+    });
+});
 
 //Get all threads
 router.get("/thread", async(req, res) => {
@@ -42,7 +53,7 @@ router.patch("/thread/:threadId", async(req, res) => {
         const thread = await Thread.findOneAndUpdate(
             { threadId: req.params.threadId, userId: req.user.id },
             { $set: { title } },
-            { new: true, runValidators: true, select: "threadId title" }
+            { returnDocument: "after", runValidators: true, select: "threadId title" }
         ).lean();
 
         if (!thread) {
@@ -75,9 +86,17 @@ router.delete("/thread/:threadId", async(req, res) => {
 router.post("/chat", async(req, res) => {
     const threadId = typeof req.body?.threadId === "string" ? req.body.threadId : "";
     const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+    const requestedModel = req.body?.model;
 
     if(!threadId || !message) {
         return res.status(400).json({error: "missing required fields"});
+    }
+
+    if (
+        requestedModel !== undefined &&
+        (typeof requestedModel !== "string" || !getModelDefinition(requestedModel))
+    ) {
+        return res.status(400).json({ error: "Unsupported model" });
     }
 
     try {
@@ -101,7 +120,10 @@ router.post("/chat", async(req, res) => {
         }));
         messages.push({ role: "user", content: message });
 
-        const assistantMessage = await getOpenRouterResponse(messages);
+        const assistantMessage = await getOpenRouterResponse(
+            messages,
+            requestedModel || getDefaultModel()
+        );
 
         thread.messages.push({ role: "user", content: message });
         thread.messages.push(assistantMessage);
