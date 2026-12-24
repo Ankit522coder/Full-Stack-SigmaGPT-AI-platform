@@ -7,7 +7,7 @@ import blackLogo from "./assets/blacklogo.png";
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
 function Sidebar({ onToggleSidebar }) {
-    const {allThreads, setAllThreads, currThreadId, setNewChat, setPrompt, setReply, setCurrThreadId, setPrevChats, authToken} = useContext(MyContext);
+    const {allThreads, setAllThreads, currThreadId, setNewChat, setPrompt, setReply, setCurrThreadId, setPrevChats, authToken, user} = useContext(MyContext);
     const [openMenuThreadId, setOpenMenuThreadId] = useState(null);
     const [editingThreadId, setEditingThreadId] = useState(null);
     const [editingTitle, setEditingTitle] = useState("");
@@ -230,8 +230,15 @@ function Sidebar({ onToggleSidebar }) {
             </ul>
 
             
-            <div className="sign">
-                <p>By Ankit Nain &hearts; </p>
+            <div className="sign" aria-label="Signed-in account">
+                <div className="accountAvatar" aria-hidden="true">
+                    {(user?.email?.split("@")[0]?.charAt(0) || "U").toUpperCase()}
+                </div>
+                <div className="accountDetails">
+                    <span className="accountUsername" title={user?.email}>
+                        @{user?.email?.split("@")[0] || "user"}
+                    </span>
+                </div>
             </div>
         </section>
     )

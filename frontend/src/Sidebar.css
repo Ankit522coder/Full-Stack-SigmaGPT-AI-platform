@@ -234,11 +234,55 @@
 
 .sign {
     flex: 0 0 auto;
-    padding: 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px 10px;
     margin: 0 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px;
+    transition: background-color 160ms ease;
+}
+
+.sign:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.accountAvatar {
+    display: flex;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #339cff;
+    color: #fff;
     font-size: 14px;
-    text-align: center;
-    border-top: solid 1px rgba(255, 255, 255, 0.16);
+    font-weight: 600;
+    transition: background-color 160ms ease;
+}
+
+.sign:hover .accountAvatar {
+    background-color: #3f9ff0;
+}
+
+.accountDetails {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.accountUsername {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #ececec;
+    font-size: 13px;
+    font-weight: 500;
 }
 
 .highlighted {
