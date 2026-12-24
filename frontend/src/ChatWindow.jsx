@@ -7,7 +7,7 @@ import { v1 as uuidv1 } from "uuid";
 
 function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
     const {
-        prompt, setPrompt, setReply, currThreadId, setCurrThreadId, setPrevChats, setNewChat,
+        prompt, setPrompt, setReply, currThreadId, setCurrThreadId, prevChats, setPrevChats, setNewChat,
         authToken, user, logout, theme, toggleTheme
     } = useContext(MyContext);
     const [loading, setLoading] = useState(false);
@@ -141,23 +141,56 @@ function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
             body: JSON.stringify({
                 message,
                 threadId: currThreadId,
+                stream: true,
                 ...(requestModel ? { model: requestModel } : {})
             })
         };
 
         try {
             const response = await fetch(`${API_URL}/api/chat`, options);
-            const res = await response.json();
-            if (!response.ok) throw new Error(res.error || "Failed to get reply");
+            if (!response.ok) {
+                const result = await response.json();
+                throw new Error(result.error || "Failed to get reply");
+            }
+            if (!response.body) throw new Error("The server returned no response stream");
 
-            setPrevChats(prevChats => [
-                ...prevChats,
-                { role: "user", content: message },
-                { role: "assistant", content: res.assistantReply }
+            setPrevChats([...prevChats, { role: "user", content: message }, { role: "assistant", content: "" }]);
+            setReply("");
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
+            let assistantReply = "";
+
+            const processEvent = (event) => {
+                const dataLine = event.split(/\r?\n/).find(line => line.startsWith("data:"));
+                if (!dataLine) return;
+                const data = JSON.parse(dataLine.slice(5).trim());
+                if (data.error) throw new Error(data.error);
+                if (typeof data.content === "string") {
+                    assistantReply += data.content;
+                    setReply(assistantReply);
+                }
+            };
+
+            while (true) {
+                const { value, done } = await reader.read();
+                buffer += decoder.decode(value, { stream: !done });
+                const events = buffer.split(/\r?\n\r?\n/);
+                buffer = events.pop() || "";
+                events.forEach(processEvent);
+                if (done) break;
+            }
+            if (buffer) processEvent(buffer);
+            if (!assistantReply) throw new Error("The server returned an empty response");
+
+            setPrevChats(current => [
+                ...current.slice(0, -1),
+                { role: "assistant", content: assistantReply }
             ]);
-            setReply(res.assistantReply);
+            setReply(assistantReply);
         } catch (err) {
             console.log(err);
+            setPrevChats(prevChats);
             setReply(null);
         } finally {
             setLoading(false);

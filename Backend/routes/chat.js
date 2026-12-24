@@ -1,6 +1,7 @@
 import express from "express";
 import Thread from "../models/Thread.js";
 import getOpenRouterResponse, {
+    getOpenRouterResponseStream,
     getAvailableModels,
     getDefaultModel,
     getModelDefinition
@@ -120,20 +121,63 @@ router.post("/chat", async(req, res) => {
         }));
         messages.push({ role: "user", content: message });
 
-        const assistantMessage = await getOpenRouterResponse(
-            messages,
-            requestedModel || getDefaultModel()
-        );
+        const modelId = requestedModel || getDefaultModel();
+        let assistantMessage;
+
+        if (req.body?.stream === true) {
+            const controller = new AbortController();
+            res.on("close", () => {
+                if (!res.writableEnded) controller.abort();
+            });
+            res.status(200).set({
+                "Content-Type": "text/event-stream; charset=utf-8",
+                "Cache-Control": "no-cache, no-transform",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no"
+            });
+            res.flushHeaders();
+            const sendEvent = (event) => {
+                if (!res.destroyed && !res.writableEnded) {
+                    res.write(`data: ${JSON.stringify(event)}\n\n`);
+                }
+            };
+
+            try {
+                assistantMessage = await getOpenRouterResponseStream(
+                    messages,
+                    modelId,
+                    content => sendEvent({ content }),
+                    controller.signal
+                );
+            } catch (error) {
+                console.error("Error streaming chat response:", error);
+                const status = error.message === "OPENROUTER_API_KEY is not configured" ? 503 : 502;
+                sendEvent({ error: error.message || "something went wrong", status });
+                return res.end();
+            }
+        } else {
+            assistantMessage = await getOpenRouterResponse(messages, modelId);
+        }
 
         thread.messages.push({ role: "user", content: message });
         thread.messages.push(assistantMessage);
         thread.updatedAt = new Date();
 
         await thread.save();
+        if (req.body?.stream === true) {
+            res.write(`data: ${JSON.stringify({ done: true, assistantReply: assistantMessage.content })}\n\n`);
+            return res.end();
+        }
         res.json({assistantReply: assistantMessage.content});
     } catch(err) {
         console.log(err);
         const status = err.message === "OPENROUTER_API_KEY is not configured" ? 503 : 502;
+        if (req.body?.stream === true && res.headersSent) {
+            if (!res.destroyed && !res.writableEnded) {
+                res.write(`data: ${JSON.stringify({ error: err.message || "something went wrong", status })}\n\n`);
+            }
+            return res.end();
+        }
         res.status(status).json({ error: err.message || "something went wrong" });
     }
 });

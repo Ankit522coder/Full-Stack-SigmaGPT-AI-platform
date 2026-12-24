@@ -6,7 +6,8 @@ import chatRoutes from "../routes/chat.js";
 import getOpenRouterResponse, {
     getAvailableModels,
     getDefaultModel,
-    getModelDefinition
+    getModelDefinition,
+    getOpenRouterResponseStream
 } from "../utils/openai.js";
 
 const listen = (server) => new Promise((resolve, reject) => {
@@ -109,4 +110,41 @@ test("sends the selected supported model with reasoning enabled", async(t) => {
 
     assert.equal(requests[0].model, "recursive/flint-v1.1:free");
     assert.deepEqual(requests[0].reasoning, { enabled: true });
+});
+
+test("streams response content and reasoning details from OpenRouter", async(t) => {
+    const previousKey = process.env.OPENROUTER_API_KEY;
+    const previousFetch = globalThis.fetch;
+    let requestBody;
+    const chunks = [
+        { choices: [{ delta: { content: "Hello", reasoning_details: [{ type: "reasoning", text: "A" }] } }] },
+        { choices: [{ delta: { content: " there", reasoning_details: [{ type: "reasoning", text: "B" }] } }] }
+    ];
+    process.env.OPENROUTER_API_KEY = "test-openrouter-key";
+    globalThis.fetch = async(_url, options) => {
+        requestBody = JSON.parse(options.body);
+        const events = chunks.map(chunk => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n";
+        return new Response(events, { headers: { "Content-Type": "text/event-stream" } });
+    };
+
+    t.after(() => {
+        globalThis.fetch = previousFetch;
+        if (previousKey === undefined) delete process.env.OPENROUTER_API_KEY;
+        else process.env.OPENROUTER_API_KEY = previousKey;
+    });
+
+    const tokens = [];
+    const result = await getOpenRouterResponseStream(
+        [{ role: "user", content: "Hi" }],
+        "recursive/flint-v1.1:free",
+        token => tokens.push(token)
+    );
+
+    assert.equal(requestBody.stream, true);
+    assert.deepEqual(tokens, ["Hello", " there"]);
+    assert.equal(result.content, "Hello there");
+    assert.deepEqual(result.reasoning_details, [
+        { type: "reasoning", text: "A" },
+        { type: "reasoning", text: "B" }
+    ]);
 });

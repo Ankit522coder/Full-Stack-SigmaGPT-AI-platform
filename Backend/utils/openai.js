@@ -108,4 +108,121 @@ const getOpenRouterResponse = async(messages, modelId = getDefaultModel()) => {
     };
 }
 
+export const getOpenRouterResponseStream = async(messages, modelId, onToken, signal) => {
+    if (!process.env.OPENROUTER_API_KEY) {
+        throw new Error("OPENROUTER_API_KEY is not configured");
+    }
+
+    const model = getModelDefinition(modelId);
+    if (!model) {
+        throw new Error("Unsupported model");
+    }
+
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${process.env.OPENROUTER_API_KEY}`
+        },
+        body: JSON.stringify({
+            model: model.id,
+            messages,
+            reasoning: { enabled: true },
+            stream: true
+        }),
+        signal
+    });
+
+    if (!response.ok) {
+        const data = await response.json();
+        const apiError = data?.error || {};
+        const metadata = apiError.metadata || {};
+        const providerDetails = metadata.raw;
+        const requestId = response.headers.get("x-openrouter-request-id");
+        const details = [
+            apiError.message || "OpenRouter request failed",
+            metadata.provider_name && `Provider: ${metadata.provider_name}`,
+            metadata.provider_code && `Provider code: ${metadata.provider_code}`,
+            providerDetails && `Provider details: ${
+                typeof providerDetails === "string" ? providerDetails : JSON.stringify(providerDetails)
+            }`,
+            apiError.code && `OpenRouter code: ${apiError.code}`,
+            requestId && `Request ID: ${requestId}`
+        ].filter(Boolean);
+
+        throw new Error(details.join(" | "));
+    }
+
+    if (!response.body) {
+        throw new Error("OpenRouter returned an empty response stream");
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let content = "";
+    let reasoningDetails;
+
+    const processLine = (line) => {
+        if (!line.startsWith("data:")) return false;
+        const data = line.slice(5).trim();
+        if (data === "[DONE]") return true;
+        if (!data) return false;
+
+        const chunk = JSON.parse(data);
+        const delta = chunk?.choices?.[0]?.delta;
+        if (typeof delta?.content === "string") {
+            content += delta.content;
+            onToken(delta.content);
+        }
+        if (delta?.reasoning_details !== undefined) {
+            if (Array.isArray(delta.reasoning_details) && Array.isArray(reasoningDetails)) {
+                reasoningDetails.push(...delta.reasoning_details);
+            } else if (typeof delta.reasoning_details === "string" && typeof reasoningDetails === "string") {
+                reasoningDetails += delta.reasoning_details;
+            } else {
+                reasoningDetails = delta.reasoning_details;
+            }
+        }
+        if (chunk?.error) {
+            throw new Error(chunk.error.message || "OpenRouter request failed");
+        }
+        return false;
+    };
+
+    let finished = false;
+    try {
+        while (!finished) {
+            const { value, done } = await reader.read();
+            buffer += decoder.decode(value, { stream: !done });
+            const lines = buffer.split(/\r?\n/);
+            buffer = lines.pop() || "";
+
+            for (const line of lines) {
+                if (processLine(line)) {
+                    finished = true;
+                    break;
+                }
+            }
+
+            if (done) {
+                if (buffer) processLine(buffer);
+                finished = true;
+            }
+        }
+    } finally {
+        reader.releaseLock();
+    }
+
+    if (!content) {
+        throw new Error("OpenRouter returned an empty response");
+    }
+
+    return {
+        role: "assistant",
+        content,
+        ...(reasoningDetails === undefined ? {} : { reasoning_details: reasoningDetails })
+    };
+};
+
 export default getOpenRouterResponse;
