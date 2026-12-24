@@ -21,12 +21,55 @@ function Sidebar({ onToggleSidebar }) {
             });
             if (!response.ok) throw new Error("Failed to fetch threads");
             const res = await response.json();
-            const filteredData = res.map(thread => ({threadId: thread.threadId, title: thread.title}));
+            const filteredData = res.map(thread => ({
+                threadId: thread.threadId,
+                title: thread.title,
+                updatedAt: thread.updatedAt
+            }));
             setAllThreads(filteredData);
         } catch(err) {
             console.log(err);
         }
     }, [authToken, setAllThreads]);
+
+    const getHistoryGroups = (threads) => {
+        const now = new Date();
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const startOfYesterday = new Date(startOfToday);
+        startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+        const startOfSevenDaysAgo = new Date(startOfToday);
+        startOfSevenDaysAgo.setDate(startOfSevenDaysAgo.getDate() - 7);
+        const startOfThirtyDaysAgo = new Date(startOfToday);
+        startOfThirtyDaysAgo.setDate(startOfThirtyDaysAgo.getDate() - 30);
+
+        const groups = {
+            "Today": [],
+            "Yesterday": [],
+            "Previous 7 Days": [],
+            "Previous 30 Days": [],
+            "Older": []
+        };
+
+        threads?.forEach(thread => {
+            const updatedAt = thread.updatedAt ? new Date(thread.updatedAt) : null;
+
+            if (!updatedAt || Number.isNaN(updatedAt.getTime()) || updatedAt >= startOfToday) {
+                groups["Today"].push(thread);
+            } else if (updatedAt >= startOfYesterday) {
+                groups["Yesterday"].push(thread);
+            } else if (updatedAt >= startOfSevenDaysAgo) {
+                groups["Previous 7 Days"].push(thread);
+            } else if (updatedAt >= startOfThirtyDaysAgo) {
+                groups["Previous 30 Days"].push(thread);
+            } else {
+                groups["Older"].push(thread);
+            }
+        });
+
+        return Object.entries(groups).filter(([, items]) => items.length > 0);
+    };
+
+    const historyGroups = getHistoryGroups(allThreads);
 
     useEffect(() => {
         getAllThreads();
@@ -162,72 +205,78 @@ function Sidebar({ onToggleSidebar }) {
             </div>
 
             
-            <ul className="history">
-                {
-                    allThreads?.map(thread => (
-                        <li
-                            key={thread.threadId}
-                            className={`historyItem${thread.threadId === currThreadId ? " highlighted" : ""}`}
-                        >
-                            {editingThreadId === thread.threadId ? (
-                                <form className="threadRenameForm" onSubmit={(event) => renameThread(event, thread.threadId)}>
-                                    <input
-                                        className="threadRenameInput"
-                                        value={editingTitle}
-                                        onChange={(event) => setEditingTitle(event.target.value)}
-                                        onKeyDown={(event) => {
-                                            if (event.key === "Escape") cancelRename();
-                                        }}
-                                        maxLength={120}
-                                        aria-label="Chat name"
-                                        autoFocus
-                                    />
-                                    <button type="submit" className="renameActionButton" aria-label="Save chat name">
-                                        <i className="fa-solid fa-check"></i>
-                                    </button>
-                                    <button type="button" className="renameActionButton" onClick={cancelRename} aria-label="Cancel renaming">
-                                        <i className="fa-solid fa-xmark"></i>
-                                    </button>
-                                    {renameError && <p className="renameError">{renameError}</p>}
-                                </form>
-                            ) : (
-                                <>
-                                    <button
-                                        type="button"
-                                        className="threadTitleButton"
-                                        title={thread.title}
-                                        onClick={() => changeThread(thread.threadId)}
-                                    >
-                                        {thread.title}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="threadMenuButton"
-                                        aria-label={`Actions for ${thread.title}`}
-                                        aria-haspopup="menu"
-                                        aria-expanded={openMenuThreadId === thread.threadId}
-                                        onClick={() => setOpenMenuThreadId(
-                                            openMenuThreadId === thread.threadId ? null : thread.threadId
-                                        )}
-                                    >
-                                        <i className="fa-solid fa-ellipsis"></i>
-                                    </button>
-                                    {openMenuThreadId === thread.threadId && (
-                                        <div className="threadActionsMenu" role="menu">
-                                            <button type="button" role="menuitem" onClick={() => startRename(thread)}>
-                                                <i className="fa-solid fa-pen"></i> Rename
+            <div className="history">
+                <h2 className="historyHeading">Recents</h2>
+                {historyGroups.map(([groupName, threads]) => (
+                    <section className="historyGroup" key={groupName}>
+                        <h3 className="historyGroupTitle">{groupName}</h3>
+                        <ul className="historyList">
+                            {threads.map(thread => (
+                                <li
+                                    key={thread.threadId}
+                                    className={`historyItem${thread.threadId === currThreadId ? " highlighted" : ""}`}
+                                >
+                                    {editingThreadId === thread.threadId ? (
+                                        <form className="threadRenameForm" onSubmit={(event) => renameThread(event, thread.threadId)}>
+                                            <input
+                                                className="threadRenameInput"
+                                                value={editingTitle}
+                                                onChange={(event) => setEditingTitle(event.target.value)}
+                                                onKeyDown={(event) => {
+                                                    if (event.key === "Escape") cancelRename();
+                                                }}
+                                                maxLength={120}
+                                                aria-label="Chat name"
+                                                autoFocus
+                                            />
+                                            <button type="submit" className="renameActionButton" aria-label="Save chat name">
+                                                <i className="fa-solid fa-check"></i>
                                             </button>
-                                            <button type="button" role="menuitem" onClick={() => deleteThread(thread.threadId)}>
-                                                <i className="fa-solid fa-trash"></i> Delete
+                                            <button type="button" className="renameActionButton" onClick={cancelRename} aria-label="Cancel renaming">
+                                                <i className="fa-solid fa-xmark"></i>
                                             </button>
-                                        </div>
+                                            {renameError && <p className="renameError">{renameError}</p>}
+                                        </form>
+                                    ) : (
+                                        <>
+                                            <button
+                                                type="button"
+                                                className="threadTitleButton"
+                                                title={thread.title}
+                                                onClick={() => changeThread(thread.threadId)}
+                                            >
+                                                {thread.title}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="threadMenuButton"
+                                                aria-label={`Actions for ${thread.title}`}
+                                                aria-haspopup="menu"
+                                                aria-expanded={openMenuThreadId === thread.threadId}
+                                                onClick={() => setOpenMenuThreadId(
+                                                    openMenuThreadId === thread.threadId ? null : thread.threadId
+                                                )}
+                                            >
+                                                <i className="fa-solid fa-ellipsis"></i>
+                                            </button>
+                                            {openMenuThreadId === thread.threadId && (
+                                                <div className="threadActionsMenu" role="menu">
+                                                    <button type="button" role="menuitem" onClick={() => startRename(thread)}>
+                                                        <i className="fa-solid fa-pen"></i> Rename
+                                                    </button>
+                                                    <button type="button" role="menuitem" onClick={() => deleteThread(thread.threadId)}>
+                                                        <i className="fa-solid fa-trash"></i> Delete
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </>
                                     )}
-                                </>
-                            )}
-                        </li>
-                    ))
-                }
-            </ul>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                ))}
+            </div>
 
             
             <div className="sign" aria-label="Signed-in account">
