@@ -4,25 +4,10 @@ import getOpenRouterResponse from "../utils/openai.js";
 
 const router = express.Router();
 
-//test
-router.post("/test", async (req, res) => {
-    try {
-        const thread = new Thread({
-            threadId: "xyz",
-            title: "Testing New Thread"
-        });
-        const response = await thread.save();
-        res.send(response);
-    } catch (error) {
-        console.log("Error creating thread:", error);
-        res.status(500).json({ error: "Failed to save in DB" });
-    }
-});
-
 //Get all threads
 router.get("/thread", async(req, res) => {
     try {
-        const threads = await Thread.find({}).sort({ updatedAt: -1 }).lean();
+        const threads = await Thread.find({ userId: req.user.id }).sort({ updatedAt: -1 }).lean();
         res.json(threads);
     } catch (err) {
         console.log(err);
@@ -33,7 +18,7 @@ router.get("/thread", async(req, res) => {
 router.get("/thread/:threadId", async(req, res)=> {
     const { threadId } = req.params;
     try {
-        const thread = await Thread.findOne({ threadId });
+        const thread = await Thread.findOne({ threadId, userId: req.user.id });
 
         if (!thread) {
             return res.status(404).json({ error: "Thread not found" });
@@ -46,10 +31,35 @@ router.get("/thread/:threadId", async(req, res)=> {
     }
 });
 
+router.patch("/thread/:threadId", async(req, res) => {
+    const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
+
+    if (!title || title.length > 120) {
+        return res.status(400).json({ error: "Title must be between 1 and 120 characters" });
+    }
+
+    try {
+        const thread = await Thread.findOneAndUpdate(
+            { threadId: req.params.threadId, userId: req.user.id },
+            { $set: { title } },
+            { new: true, runValidators: true, select: "threadId title" }
+        ).lean();
+
+        if (!thread) {
+            return res.status(404).json({ error: "Thread not found" });
+        }
+
+        res.json({ threadId: thread.threadId, title: thread.title });
+    } catch (err) {
+        console.error("Error renaming thread:", err);
+        res.status(500).json({ error: "Failed to rename thread" });
+    }
+});
+
 router.delete("/thread/:threadId", async(req, res) => {
     const { threadId } = req.params;
     try {
-        const deletedThread = await Thread.findOneAndDelete({ threadId });
+        const deletedThread = await Thread.findOneAndDelete({ threadId, userId: req.user.id });
 
         if (!deletedThread) {
             return res.status(404).json({ error: "Thread not found" });
@@ -63,19 +73,23 @@ router.delete("/thread/:threadId", async(req, res) => {
 });
 
 router.post("/chat", async(req, res) => {
-    const {threadId} = req.body;
-    const message = typeof req.body.message === "string" ? req.body.message.trim() : "";
+    const threadId = typeof req.body?.threadId === "string" ? req.body.threadId : "";
+    const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
 
     if(!threadId || !message) {
         return res.status(400).json({error: "missing required fields"});
     }
 
     try {
-        let thread = await Thread.findOne({threadId});
+        let thread = await Thread.findOne({ threadId, userId: req.user.id });
 
         if(!thread) {
+            if (await Thread.exists({ threadId })) {
+                return res.status(404).json({ error: "Thread not found" });
+            }
             thread = new Thread({
                 threadId,
+                userId: req.user.id,
                 title: message
             });
         }

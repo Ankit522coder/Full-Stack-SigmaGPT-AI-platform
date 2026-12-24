@@ -1,17 +1,24 @@
 import "./Sidebar.css";
-import { useCallback, useContext, useEffect } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { MyContext } from "./MyContext.jsx";
 import {v1 as uuidv1} from "uuid";
 import blackLogo from "./assets/blacklogo.png";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
-function Sidebar() {
-    const {allThreads, setAllThreads, currThreadId, setNewChat, setPrompt, setReply, setCurrThreadId, setPrevChats} = useContext(MyContext);
+function Sidebar({ onToggleSidebar }) {
+    const {allThreads, setAllThreads, currThreadId, setNewChat, setPrompt, setReply, setCurrThreadId, setPrevChats, authToken} = useContext(MyContext);
+    const [openMenuThreadId, setOpenMenuThreadId] = useState(null);
+    const [editingThreadId, setEditingThreadId] = useState(null);
+    const [editingTitle, setEditingTitle] = useState("");
+    const [renameError, setRenameError] = useState("");
+    const sidebarRef = useRef(null);
 
     const getAllThreads = useCallback(async () => {
         try {
-            const response = await fetch(`${API_URL}/api/thread`);
+            const response = await fetch(`${API_URL}/api/thread`, {
+                headers: { Authorization: `Bearer ${authToken}` }
+            });
             if (!response.ok) throw new Error("Failed to fetch threads");
             const res = await response.json();
             const filteredData = res.map(thread => ({threadId: thread.threadId, title: thread.title}));
@@ -19,11 +26,31 @@ function Sidebar() {
         } catch(err) {
             console.log(err);
         }
-    }, [setAllThreads]);
+    }, [authToken, setAllThreads]);
 
     useEffect(() => {
         getAllThreads();
     }, [currThreadId, getAllThreads])
+
+    useEffect(() => {
+        if (!openMenuThreadId) return;
+
+        const closeMenu = (event) => {
+            if (!sidebarRef.current?.contains(event.target)) {
+                setOpenMenuThreadId(null);
+            }
+        };
+        const handleEscape = (event) => {
+            if (event.key === "Escape") setOpenMenuThreadId(null);
+        };
+
+        document.addEventListener("mousedown", closeMenu);
+        document.addEventListener("keydown", handleEscape);
+        return () => {
+            document.removeEventListener("mousedown", closeMenu);
+            document.removeEventListener("keydown", handleEscape);
+        };
+    }, [openMenuThreadId]);
 
     const createNewChat = () => {
         setNewChat(true);
@@ -31,13 +58,17 @@ function Sidebar() {
         setReply(null);
         setCurrThreadId(uuidv1());
         setPrevChats([]);
+        setOpenMenuThreadId(null);
     }
 
     const changeThread = async (newThreadId) => {
+        setOpenMenuThreadId(null);
         setCurrThreadId(newThreadId);
 
         try {
-            const response = await fetch(`${API_URL}/api/thread/${encodeURIComponent(newThreadId)}`);
+            const response = await fetch(`${API_URL}/api/thread/${encodeURIComponent(newThreadId)}`, {
+                headers: { Authorization: `Bearer ${authToken}` }
+            });
             if (!response.ok) throw new Error("Failed to fetch chat");
             const res = await response.json();
             setPrevChats(res);
@@ -51,12 +82,14 @@ function Sidebar() {
     const deleteThread = async (threadId) => {
         try {
             const response = await fetch(`${API_URL}/api/thread/${encodeURIComponent(threadId)}`, {
-                method: 'DELETE'
+                method: "DELETE",
+                headers: { Authorization: `Bearer ${authToken}` }
             });
             if (!response.ok) throw new Error("Failed to delete thread");
 
             // update the allThreads state after deletion
             setAllThreads(prevThreads => prevThreads.filter(thread => thread.threadId !== threadId));
+            setOpenMenuThreadId(null);
 
             if(threadId === currThreadId) {
                 createNewChat(); 
@@ -66,31 +99,131 @@ function Sidebar() {
         }
     }
 
+    const startRename = (thread) => {
+        setEditingThreadId(thread.threadId);
+        setEditingTitle(thread.title);
+        setRenameError("");
+        setOpenMenuThreadId(null);
+    }
+
+    const cancelRename = () => {
+        setEditingThreadId(null);
+        setEditingTitle("");
+        setRenameError("");
+    }
+
+    const renameThread = async (event, threadId) => {
+        event.preventDefault();
+        const title = editingTitle.trim();
+
+        if (!title || title.length > 120) {
+            setRenameError("Name must be between 1 and 120 characters.");
+            return;
+        }
+
+        try {
+            const response = await fetch(`${API_URL}/api/thread/${encodeURIComponent(threadId)}`, {
+                method: "PATCH",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${authToken}`
+                },
+                body: JSON.stringify({ title })
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || "Failed to rename chat");
+
+            setAllThreads(prevThreads => prevThreads.map(thread =>
+                thread.threadId === threadId ? { ...thread, title: result.title } : thread
+            ));
+            cancelRename();
+        } catch(err) {
+            setRenameError(err.message || "Failed to rename chat");
+        }
+    }
+
 
     return (
-        <section className="sidebar">
-            
-            <button onClick={createNewChat}>
-                <img src={blackLogo} alt="gpt logo" className="logo"></img>
-                <span><i className="fa-solid fa-pen-to-square"></i></span>
-            </button>
-
+        <section className="sidebar" ref={sidebarRef}>
+            <div className="sidebarHeader">
+                <button
+                    type="button"
+                    className="sidebarToggleButton"
+                    onClick={onToggleSidebar}
+                    aria-label="Close sidebar"
+                    title="Close sidebar"
+                >
+                    <i className="fa-solid fa-angles-left"></i>
+                </button>
+                <button type="button" className="newChatButton" onClick={createNewChat} aria-label="New chat" title="New chat">
+                    <img src={blackLogo} alt="" className="logo"></img>
+                    <span><i className="fa-solid fa-pen-to-square"></i></span>
+                </button>
+            </div>
 
             
             <ul className="history">
                 {
-                    allThreads?.map((thread, idx) => (
-                        <li key={idx}
-                         onClick={() => changeThread(thread.threadId)}
-                         className={thread.threadId === currThreadId ? "highlighted" : ""}
-                        >{thread.title}
-                        <i className="fa-solid fa-trash"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            // Add delete functionality here
-                            deleteThread(thread.threadId);
-                          }}
-                        ></i>
+                    allThreads?.map(thread => (
+                        <li
+                            key={thread.threadId}
+                            className={`historyItem${thread.threadId === currThreadId ? " highlighted" : ""}`}
+                        >
+                            {editingThreadId === thread.threadId ? (
+                                <form className="threadRenameForm" onSubmit={(event) => renameThread(event, thread.threadId)}>
+                                    <input
+                                        className="threadRenameInput"
+                                        value={editingTitle}
+                                        onChange={(event) => setEditingTitle(event.target.value)}
+                                        onKeyDown={(event) => {
+                                            if (event.key === "Escape") cancelRename();
+                                        }}
+                                        maxLength={120}
+                                        aria-label="Chat name"
+                                        autoFocus
+                                    />
+                                    <button type="submit" className="renameActionButton" aria-label="Save chat name">
+                                        <i className="fa-solid fa-check"></i>
+                                    </button>
+                                    <button type="button" className="renameActionButton" onClick={cancelRename} aria-label="Cancel renaming">
+                                        <i className="fa-solid fa-xmark"></i>
+                                    </button>
+                                    {renameError && <p className="renameError">{renameError}</p>}
+                                </form>
+                            ) : (
+                                <>
+                                    <button
+                                        type="button"
+                                        className="threadTitleButton"
+                                        title={thread.title}
+                                        onClick={() => changeThread(thread.threadId)}
+                                    >
+                                        {thread.title}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="threadMenuButton"
+                                        aria-label={`Actions for ${thread.title}`}
+                                        aria-haspopup="menu"
+                                        aria-expanded={openMenuThreadId === thread.threadId}
+                                        onClick={() => setOpenMenuThreadId(
+                                            openMenuThreadId === thread.threadId ? null : thread.threadId
+                                        )}
+                                    >
+                                        <i className="fa-solid fa-ellipsis"></i>
+                                    </button>
+                                    {openMenuThreadId === thread.threadId && (
+                                        <div className="threadActionsMenu" role="menu">
+                                            <button type="button" role="menuitem" onClick={() => startRename(thread)}>
+                                                <i className="fa-solid fa-pen"></i> Rename
+                                            </button>
+                                            <button type="button" role="menuitem" onClick={() => deleteThread(thread.threadId)}>
+                                                <i className="fa-solid fa-trash"></i> Delete
+                                            </button>
+                                        </div>
+                                    )}
+                                </>
+                            )}
                         </li>
                     ))
                 }

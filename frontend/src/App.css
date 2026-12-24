@@ -23,6 +23,13 @@ body {
   background-color: #000;
 }
 
+.app.sidebarCollapsed .sidebar {
+  flex-basis: 0;
+  width: 0;
+  overflow: hidden;
+  border: 0;
+}
+
 @media (max-width: 640px) {
   .app {
     flex-direction: column;

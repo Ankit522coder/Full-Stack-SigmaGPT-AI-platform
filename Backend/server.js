@@ -2,7 +2,9 @@ import express from "express";
 import "dotenv/config";
 import cors from "cors";
 import mongoose from "mongoose";
+import authRoutes from "./routes/auth.js";
 import chatRoutes from "./routes/chat.js";
+import { authenticate } from "./middleware/authenticate.js";
 
 const app = express();
 const PORT = process.env.PORT || 8080;
@@ -10,7 +12,8 @@ const PORT = process.env.PORT || 8080;
 app.use(express.json());
 app.use(cors());
 
-app.use("/api", chatRoutes);
+app.use("/api/auth", authRoutes);
+app.use("/api", authenticate, chatRoutes);
 app.get("/health", (req, res) => {
     res.json({
         status: "ok",
@@ -44,13 +47,18 @@ const connectDB = async () => {
     }
 }
 
-connectDB().then(() => {
-    if (mongoose.connection.readyState === 1) {
-        app.listen(PORT, () => {
-            console.log(`server running on ${PORT}`);
-        });
-    }
-});
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+    console.error("JWT_SECRET must be configured with at least 32 characters");
+    process.exitCode = 1;
+} else {
+    connectDB().then(() => {
+        if (mongoose.connection.readyState === 1) {
+            app.listen(PORT, () => {
+                console.log(`server running on ${PORT}`);
+            });
+        }
+    });
+}
 
 // app.post("/test", async (req, res) => {
 //     const options = {

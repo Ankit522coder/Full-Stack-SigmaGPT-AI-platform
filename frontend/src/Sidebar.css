@@ -11,11 +11,43 @@
     min-height: 0;
 }
 
-.sidebar > button {
+.sidebarHeader {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    padding: 8px;
+}
+
+.sidebarToggleButton,
+.openSidebarButton {
+    display: flex;
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    margin: 0 8px 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: #b4b4b4;
+    cursor: pointer;
+}
+
+.sidebarToggleButton:hover,
+.openSidebarButton:hover {
+    background: rgba(180, 180, 180, 0.1);
+}
+
+.newChatButton {
+    flex: 1;
+    min-width: 0;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin: 12px;
+    height: 44px;
+    margin: 0;
     padding: 10px;
     border-radius: 10px;
     background-color: transparent;
@@ -31,11 +63,11 @@
     object-fit: cover;
 }
 
-.sidebar > button span {
+.newChatButton span {
     font-size: 20px;
 }
 
-.sidebar > button:hover {
+.newChatButton:hover {
     background-color: rgba(180, 180, 180, 0.05);
 }
 
@@ -49,17 +81,155 @@
 
 .history li {
     list-style-type: none;
-    cursor: pointer;
-    padding: 2px 5px;
-    margin: 0 0 0.25rem;
-    font-size: 14px;
-    border: solid 8px transparent;
     position: relative;
+    margin: 0 0 2px;
+    border-radius: 10px;
 }
 
-.history li:hover {
+.historyItem:hover,
+.historyItem.highlighted {
     background-color: rgba(180, 180, 180, 0.05);
+}
+
+.threadTitleButton {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    margin: 0;
+    padding: 9px 38px 9px 10px;
+    border: 0;
     border-radius: 10px;
+    background: transparent;
+    color: #ececec;
+    font-size: 14px;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.threadTitleButton:hover {
+    background: transparent;
+}
+
+.threadMenuButton {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    display: flex;
+    width: 28px;
+    height: 28px;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #ececec;
+    opacity: 0;
+    transform: translateY(-50%);
+    cursor: pointer;
+}
+
+.historyItem:hover .threadMenuButton,
+.historyItem.highlighted .threadMenuButton,
+.threadMenuButton:focus-visible,
+.threadMenuButton[aria-expanded="true"] {
+    opacity: 1;
+}
+
+.threadMenuButton:hover,
+.renameActionButton:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.threadActionsMenu {
+    position: absolute;
+    z-index: 3;
+    top: calc(100% - 2px);
+    right: 4px;
+    width: 160px;
+    padding: 4px;
+    border: 1px solid #3a3a3a;
+    border-radius: 10px;
+    background: #252525;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.threadActionsMenu button {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    margin: 0;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #ececec;
+    font-size: 14px;
+    text-align: left;
+}
+
+.threadActionsMenu button:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.threadActionsMenu button:last-child:hover {
+    color: #ff8a8a;
+}
+
+.threadRenameForm {
+    display: flex;
+    position: relative;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+}
+
+.threadRenameInput {
+    flex: 1;
+    width: 0;
+    min-width: 0;
+    margin: 0;
+    padding: 6px 8px;
+    border: 1px solid #565656;
+    border-radius: 6px;
+    outline: none;
+    background: #202020;
+    color: #ececec;
+    font-size: 13px;
+}
+
+.threadRenameInput:focus {
+    border-color: #9a9a9a;
+}
+
+.renameActionButton {
+    display: flex;
+    flex: 0 0 26px;
+    width: 26px;
+    height: 28px;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+}
+
+.renameError {
+    position: absolute;
+    top: 100%;
+    left: 4px;
+    z-index: 4;
+    margin: 2px 0 0;
+    color: #ff9a9a;
+    font-size: 11px;
 }
 
 .sign {
@@ -71,24 +241,8 @@
     border-top: solid 1px rgba(255, 255, 255, 0.16);
 }
 
-.fa-trash {
-    opacity: 0;
-    position: absolute;
-    right: 0;
-}
-
-.history li:hover .fa-trash {
-    opacity: 1;
-    color: #fff;
-}
-
-.fa-trash:hover {
-    color: #f87171 !important;
-}
-
 .highlighted {
     background-color: rgba(180, 180, 180, 0.05);
-    border-radius: 10px;
 }
 
 @media (max-width: 640px) {
@@ -102,11 +256,22 @@
         border-bottom: 1px solid #242424;
     }
 
-    .sidebar > button {
+    .sidebarHeader {
+        padding: 8px 4px;
+    }
+
+    .sidebarToggleButton {
+        flex-basis: 36px;
+        width: 36px;
+        height: 40px;
+        margin-right: 4px;
+    }
+
+    .newChatButton {
         flex: 0 0 48px;
         width: 48px;
         height: 48px;
-        margin: 8px;
+        margin: 0 4px 0 0;
         padding: 6px;
     }
 
@@ -115,7 +280,7 @@
         height: 20px;
     }
 
-    .sidebar > button span {
+    .newChatButton span {
         font-size: 14px;
     }
 
@@ -132,14 +297,28 @@
     .history li {
         flex: 0 0 auto;
         max-width: 160px;
-        overflow: hidden;
-        padding: 8px 26px 8px 8px;
-        border: 0;
-        text-overflow: ellipsis;
     }
 
-    .history li .fa-trash {
+    .threadMenuButton {
         opacity: 1;
+    }
+
+    .threadMenuButton[aria-expanded="true"] {
+        position: fixed;
+        top: 72px;
+        right: 8px;
+        z-index: 4;
+        opacity: 1;
+    }
+
+    .threadActionsMenu {
+        position: fixed;
+        top: 104px;
+        right: 8px;
+    }
+
+    .threadRenameForm {
+        min-width: 220px;
     }
 
     .sign {

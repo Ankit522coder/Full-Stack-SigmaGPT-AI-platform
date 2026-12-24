@@ -4,8 +4,8 @@ import { MyContext } from "./MyContext.jsx";
 import { useContext, useState } from "react";
 import { ScaleLoader } from "react-spinners";
 
-function ChatWindow() {
-    const {prompt, setPrompt, setReply, currThreadId, setPrevChats, setNewChat} = useContext(MyContext);
+function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
+    const {prompt, setPrompt, setReply, currThreadId, setPrevChats, setNewChat, authToken, user, logout} = useContext(MyContext);
     const [loading, setLoading] = useState(false);
     const [isOpen, setIsOpen] = useState(false);
     const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
@@ -20,7 +20,8 @@ function ChatWindow() {
         const options = {
             method: "POST",
             headers: {
-                "Content-Type": "application/json"
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${authToken}`
             },
             body: JSON.stringify({
                 message,
@@ -59,22 +60,36 @@ function ChatWindow() {
     return (
         <div className="chatWindow">
             <div className="navbar">
-                <div className="navbarBrand">
-                    SigmaGPT
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="size-6">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-                    </svg>
+                <div className="navbarStart">
+                    {!isSidebarOpen && (
+                        <button
+                            type="button"
+                            className="openSidebarButton"
+                            onClick={onToggleSidebar}
+                            aria-label="Open sidebar"
+                            title="Open sidebar"
+                        >
+                            <i className="fa-solid fa-angles-right"></i>
+                        </button>
+                    )}
+                    <div className="navbarBrand">
+                        SigmaGPT
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="size-6">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                        </svg>
+                    </div>
                 </div>
-                <div className="userIconDiv" onClick={handleProfileClick}>
+                <button type="button" className="userIconDiv" onClick={handleProfileClick} aria-label="Account menu">
                     <span className="userIcon"><i className="fa-solid fa-user"></i></span>
-                </div>
+                </button>
             </div>
             {
                 isOpen && 
                 <div className="dropDown">
-                    <div className="dropDownItem" onClick={() => setIsOpen(false)}><i className="fa-solid fa-gear"></i>Settings</div>
-                    <div className="dropDownItem" onClick={() => setIsOpen(false)}><i className="fa-solid fa-cloud-arrow-up"></i>Upgrade plan</div>
-                    <div className="dropDownItem" onClick={() => setIsOpen(false)}><i className="fa-solid fa-arrow-right-from-bracket"></i>Logout</div>
+                    <div className="dropDownItem accountEmail">{user.email}</div>
+                    <button type="button" className="dropDownItem" onClick={() => setIsOpen(false)}><i className="fa-solid fa-gear"></i>Settings</button>
+                    <button type="button" className="dropDownItem" onClick={() => setIsOpen(false)}><i className="fa-solid fa-cloud-arrow-up"></i>Upgrade plan</button>
+                    <button type="button" className="dropDownItem" onClick={logout}><i className="fa-solid fa-arrow-right-from-bracket"></i>Logout</button>
                 </div>
             }
             <Chat></Chat>
