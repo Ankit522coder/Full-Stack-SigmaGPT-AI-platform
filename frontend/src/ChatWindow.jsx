@@ -5,7 +5,7 @@ import { useContext, useState } from "react";
 import { ScaleLoader } from "react-spinners";
 
 function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
-    const {prompt, setPrompt, setReply, currThreadId, setPrevChats, setNewChat, authToken, user, logout} = useContext(MyContext);
+    const {prompt, setPrompt, setReply, currThreadId, setPrevChats, setNewChat, authToken, user, logout, theme, toggleTheme} = useContext(MyContext);
     const [loading, setLoading] = useState(false);
     const [isOpen, setIsOpen] = useState(false);
     const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
@@ -79,9 +79,20 @@ function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
                         </svg>
                     </div>
                 </div>
-                <button type="button" className="userIconDiv" onClick={handleProfileClick} aria-label="Account menu">
-                    <span className="userIcon"><i className="fa-solid fa-user"></i></span>
-                </button>
+                <div className="navbarActions">
+                    <button
+                        type="button"
+                        className="themeToggleButton"
+                        onClick={toggleTheme}
+                        aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+                        title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+                    >
+                        <i className={`fa-solid ${theme === "dark" ? "fa-sun" : "fa-moon"}`}></i>
+                    </button>
+                    <button type="button" className="userIconDiv" onClick={handleProfileClick} aria-label="Account menu">
+                        <span className="userIcon"><i className="fa-solid fa-user"></i></span>
+                    </button>
+                </div>
             </div>
             {
                 isOpen && 
@@ -94,7 +105,7 @@ function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
             }
             <Chat></Chat>
 
-            <ScaleLoader color="#fff" loading={loading} >
+            <ScaleLoader color={theme === "dark" ? "#fff" : "#26262b"} loading={loading} >
 
             </ScaleLoader>
 

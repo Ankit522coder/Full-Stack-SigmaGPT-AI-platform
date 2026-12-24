@@ -11,6 +11,11 @@ const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
 function App() {
   const [authToken, setAuthToken] = useState(() => localStorage.getItem("sigma_auth_token"));
+  const [theme, setTheme] = useState(() => {
+    const savedTheme = localStorage.getItem("sigma_theme");
+    if (savedTheme === "light" || savedTheme === "dark") return savedTheme;
+    return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  });
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState("");
@@ -21,6 +26,16 @@ function App() {
   const [newChat, setNewChat] = useState(true);
   const [allThreads, setAllThreads] = useState( [] );
   const [sidebarOpen, setSidebarOpen] = useState(true);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+    localStorage.setItem("sigma_theme", theme);
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme(currentTheme => currentTheme === "dark" ? "light" : "dark");
+  };
 
   useEffect(() => {
     let active = true;
@@ -92,11 +107,19 @@ function App() {
   }
 
   if (!authToken || !user) {
-    return <Auth onAuthenticated={handleAuthenticated} sessionError={authError} />;
+    return (
+      <Auth
+        onAuthenticated={handleAuthenticated}
+        sessionError={authError}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+    );
   }
 
   const providerValues = {
     authToken, user, logout,
+    theme, toggleTheme,
     prompt, setPrompt,
     reply, setReply,
     currThreadId, setCurrThreadId,

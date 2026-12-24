@@ -1,11 +1,11 @@
 .sidebar {
     flex: 0 0 260px;
-    background-color: #0a0a0a;
-    color: #b4b4b4;
+    background-color: var(--surface-bg);
+    color: var(--text-secondary);
     height: 100vh;
     height: 100dvh;
     width: 260px;
-    border-right: 1px solid #242424;
+    border-right: 1px solid var(--border-color);
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -31,7 +31,7 @@
     border: 0;
     border-radius: 9px;
     background: transparent;
-    color: #b4b4b4;
+    color: var(--text-secondary);
     cursor: pointer;
 }
 
@@ -51,7 +51,7 @@
     padding: 10px;
     border-radius: 10px;
     background-color: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.24);
+    border: 1px solid var(--border-strong);
     cursor: pointer;
 }
 
@@ -101,7 +101,7 @@
     border: 0;
     border-radius: 10px;
     background: transparent;
-    color: #ececec;
+    color: var(--text-primary);
     font-size: 14px;
     text-align: left;
     text-overflow: ellipsis;
@@ -127,7 +127,7 @@
     border: 0;
     border-radius: 7px;
     background: transparent;
-    color: #ececec;
+    color: var(--text-primary);
     opacity: 0;
     transform: translateY(-50%);
     cursor: pointer;
@@ -152,9 +152,9 @@
     right: 4px;
     width: 160px;
     padding: 4px;
-    border: 1px solid #3a3a3a;
+    border: 1px solid var(--border-strong);
     border-radius: 10px;
-    background: #252525;
+    background: var(--elevated-bg);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
@@ -169,7 +169,7 @@
     border: 0;
     border-radius: 6px;
     background: transparent;
-    color: #ececec;
+    color: var(--text-primary);
     font-size: 14px;
     text-align: left;
 }
@@ -196,11 +196,11 @@
     min-width: 0;
     margin: 0;
     padding: 6px 8px;
-    border: 1px solid #565656;
+    border: 1px solid var(--border-strong);
     border-radius: 6px;
     outline: none;
-    background: #202020;
-    color: #ececec;
+    background: var(--panel-bg);
+    color: var(--text-primary);
     font-size: 13px;
 }
 
@@ -280,7 +280,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: #ececec;
+    color: var(--text-primary);
     font-size: 13px;
     font-weight: 500;
 }
@@ -297,7 +297,7 @@
         width: 100%;
         height: 64px;
         border-right: 0;
-        border-bottom: 1px solid #242424;
+        border-bottom: 1px solid var(--border-color);
     }
 
     .sidebarHeader {

@@ -3,7 +3,7 @@ import "./Auth.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
-function Auth({ onAuthenticated, sessionError }) {
+function Auth({ onAuthenticated, sessionError, theme, onToggleTheme }) {
     const [isRegistering, setIsRegistering] = useState(false);
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -33,6 +33,15 @@ function Auth({ onAuthenticated, sessionError }) {
 
     return (
         <main className="authPage">
+            <button
+                type="button"
+                className="authThemeToggle"
+                onClick={onToggleTheme}
+                aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+                title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+            >
+                <i className={`fa-solid ${theme === "dark" ? "fa-sun" : "fa-moon"}`}></i>
+            </button>
             <form className="authCard" onSubmit={submit}>
                 <div className="authMark"><i className="fa-solid fa-comments"></i></div>
                 <h1>{isRegistering ? "Create your account" : "Welcome back"}</h1>
