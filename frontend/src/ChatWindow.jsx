@@ -1,7 +1,7 @@
 import "./ChatWindow.css";
 import Chat from "./Chat.jsx";
 import { MyContext } from "./MyContext.jsx";
-import { useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ScaleLoader } from "react-spinners";
 import { v1 as uuidv1 } from "uuid";
 
@@ -12,7 +12,51 @@ function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
     } = useContext(MyContext);
     const [loading, setLoading] = useState(false);
     const [openDropdown, setOpenDropdown] = useState(null);
+    const [isStartingRecording, setIsStartingRecording] = useState(false);
+    const [isRecording, setIsRecording] = useState(false);
+    const [isTranscribing, setIsTranscribing] = useState(false);
+    const [voiceError, setVoiceError] = useState("");
+    const [transcriptPreview, setTranscriptPreview] = useState("");
+    const mediaStreamRef = useRef(null);
+    const audioContextRef = useRef(null);
+    const audioSourceRef = useRef(null);
+    const audioProcessorRef = useRef(null);
+    const silentGainRef = useRef(null);
+    const realtimeSocketRef = useRef(null);
+    const stopRequestedRef = useRef(false);
+    const flushTimeoutRef = useRef(null);
     const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+
+    const cleanupAudioCapture = useCallback(() => {
+        if (audioProcessorRef.current) {
+            audioProcessorRef.current.port.onmessage = null;
+            audioProcessorRef.current.onprocessorerror = null;
+            audioProcessorRef.current.disconnect();
+            audioProcessorRef.current = null;
+        }
+        audioSourceRef.current?.disconnect();
+        audioSourceRef.current = null;
+        silentGainRef.current?.disconnect();
+        silentGainRef.current = null;
+        mediaStreamRef.current?.getTracks().forEach(track => track.stop());
+        mediaStreamRef.current = null;
+        if (audioContextRef.current && audioContextRef.current.state !== "closed") {
+            void audioContextRef.current.close();
+        }
+        audioContextRef.current = null;
+    }, []);
+
+    useEffect(() => () => {
+        stopRequestedRef.current = true;
+        const socket = realtimeSocketRef.current;
+        if (socket) {
+            socket.onmessage = null;
+            socket.onerror = null;
+            socket.onclose = null;
+            socket.close();
+        }
+        cleanupAudioCapture();
+    }, [cleanupAudioCapture]);
 
     useEffect(() => {
         if (!openDropdown) return;
@@ -42,7 +86,7 @@ function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
 
     const getReply = async () => {
         const message = prompt.trim();
-        if (!message || loading) return;
+        if (!message || loading || isStartingRecording || isRecording || isTranscribing) return;
 
         setLoading(true);
         setNewChat(false);
@@ -91,6 +135,230 @@ function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
         setPrevChats([]);
         setOpenDropdown(null);
     }
+
+    const finishRecording = () => {
+        if (stopRequestedRef.current) return;
+        stopRequestedRef.current = true;
+        window.clearTimeout(flushTimeoutRef.current);
+        flushTimeoutRef.current = null;
+        cleanupAudioCapture();
+
+        const socket = realtimeSocketRef.current;
+        if (socket?.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ type: "stop" }));
+        } else {
+            setIsTranscribing(false);
+            setVoiceError("Realtime transcription connection was lost.");
+        }
+    };
+
+    const startRecording = async () => {
+        setVoiceError("");
+        setTranscriptPreview("");
+        setIsStartingRecording(true);
+        stopRequestedRef.current = false;
+
+        try {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!navigator.mediaDevices?.getUserMedia || !AudioContextClass || !window.WebSocket) {
+                throw new Error("Realtime voice recording is not supported by this browser.");
+            }
+
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
+            mediaStreamRef.current = stream;
+            const audioContext = new AudioContextClass({ sampleRate: 16000 });
+            audioContextRef.current = audioContext;
+            await audioContext.resume();
+            if (!audioContext.audioWorklet) {
+                throw new Error("AudioWorklet is not supported by this browser.");
+            }
+            await audioContext.audioWorklet.addModule(
+                new URL(`${import.meta.env.BASE_URL}pcm16-worklet.js`, window.location.href)
+            );
+
+            const response = await fetch(`${API_URL}/api/audio/realtime-session`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${authToken}`
+                },
+                body: JSON.stringify({ sampleRateHertz: audioContext.sampleRate })
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || "Could not start realtime transcription");
+
+            const socketUrl = new URL(`${API_URL}/api/audio/realtime`);
+            socketUrl.protocol = socketUrl.protocol === "https:" ? "wss:" : "ws:";
+            socketUrl.searchParams.set("ticket", result.ticket);
+
+            const socket = new WebSocket(socketUrl);
+            realtimeSocketRef.current = socket;
+            socket.binaryType = "arraybuffer";
+
+            await new Promise((resolve, reject) => {
+                let ready = false;
+                const startupTimeout = window.setTimeout(() => {
+                    reject(new Error("Timed out connecting to realtime transcription."));
+                    socket.close();
+                }, 15_000);
+
+                socket.onmessage = event => {
+                    let message;
+                    try {
+                        message = JSON.parse(event.data);
+                    } catch {
+                        const errorMessage = "Received an invalid realtime transcription response.";
+                        setVoiceError(errorMessage);
+                        stopRequestedRef.current = true;
+                        setIsRecording(false);
+                        setIsTranscribing(false);
+                        cleanupAudioCapture();
+                        if (socket.readyState < WebSocket.CLOSING) socket.close();
+                        if (!ready) {
+                            window.clearTimeout(startupTimeout);
+                            reject(new Error(errorMessage));
+                        }
+                        return;
+                    }
+
+                    if (message.type === "ready" && !ready) {
+                        try {
+                            const source = audioContext.createMediaStreamSource(stream);
+                            const processor = new AudioWorkletNode(audioContext, "pcm16-processor", {
+                                numberOfInputs: 1,
+                                numberOfOutputs: 1,
+                                channelCount: 1,
+                                channelCountMode: "explicit",
+                                outputChannelCount: [1]
+                            });
+                            const silentGain = audioContext.createGain();
+                            silentGain.gain.value = 0;
+                            processor.port.onmessage = audioEvent => {
+                                if (audioEvent.data?.type === "pcm") {
+                                    if (
+                                        socket.readyState === WebSocket.OPEN &&
+                                        !stopRequestedRef.current
+                                    ) {
+                                        socket.send(audioEvent.data.buffer);
+                                    }
+                                } else if (audioEvent.data?.type === "flushed") {
+                                    finishRecording();
+                                }
+                            };
+                            processor.onprocessorerror = () => {
+                                setVoiceError("Audio processing failed. Try recording again.");
+                                stopRequestedRef.current = true;
+                                setIsRecording(false);
+                                setIsTranscribing(false);
+                                cleanupAudioCapture();
+                                if (socket.readyState < WebSocket.CLOSING) socket.close();
+                            };
+                            source.connect(processor);
+                            processor.connect(silentGain);
+                            silentGain.connect(audioContext.destination);
+                            audioSourceRef.current = source;
+                            audioProcessorRef.current = processor;
+                            silentGainRef.current = silentGain;
+                            ready = true;
+                            window.clearTimeout(startupTimeout);
+                            setIsRecording(true);
+                            resolve();
+                        } catch (error) {
+                            window.clearTimeout(startupTimeout);
+                            reject(error);
+                            socket.close();
+                        }
+                        return;
+                    }
+
+                    if (message.type === "transcription" && typeof message.transcript === "string") {
+                        const transcript = message.transcript.trim();
+                        if (!transcript) return;
+                        if (message.isFinal) {
+                            setPrompt(currentPrompt => currentPrompt
+                                ? `${currentPrompt} ${transcript}`
+                                : transcript);
+                            setTranscriptPreview("");
+                        } else {
+                            setTranscriptPreview(transcript);
+                        }
+                        return;
+                    }
+
+                    if (message.type === "error") {
+                        const errorMessage = message.message || "Realtime transcription failed.";
+                        setVoiceError(errorMessage);
+                        stopRequestedRef.current = true;
+                        setIsRecording(false);
+                        setIsTranscribing(false);
+                        cleanupAudioCapture();
+                        if (socket.readyState === WebSocket.OPEN) socket.close();
+                        if (!ready) {
+                            window.clearTimeout(startupTimeout);
+                            reject(new Error(errorMessage));
+                        }
+                    }
+                };
+
+                socket.onerror = () => {
+                    const message = "Could not connect to realtime transcription.";
+                    setVoiceError(message);
+                    stopRequestedRef.current = true;
+                    setIsRecording(false);
+                    setIsTranscribing(false);
+                    cleanupAudioCapture();
+                    if (socket.readyState < WebSocket.CLOSING) socket.close();
+                    if (!ready) {
+                        window.clearTimeout(startupTimeout);
+                        reject(new Error(message));
+                    }
+                };
+                socket.onclose = () => {
+                    window.clearTimeout(startupTimeout);
+                    cleanupAudioCapture();
+                    setIsRecording(false);
+                    setIsTranscribing(false);
+                    realtimeSocketRef.current = null;
+                    if (!stopRequestedRef.current) {
+                        setVoiceError("Realtime transcription disconnected unexpectedly.");
+                    }
+                    if (!ready) reject(new Error("Realtime transcription connection closed."));
+                };
+            });
+        } catch (error) {
+            stopRequestedRef.current = true;
+            cleanupAudioCapture();
+            const socket = realtimeSocketRef.current;
+            if (socket && socket.readyState < WebSocket.CLOSING) {
+                socket.close();
+            }
+            setVoiceError(error.name === "NotAllowedError"
+                ? "Microphone access was denied. Allow microphone access and try again."
+                : error.message || "Could not start recording. Check your microphone and try again.");
+        } finally {
+            setIsStartingRecording(false);
+        }
+    };
+
+    const stopRecording = () => {
+        setIsRecording(false);
+        setIsTranscribing(true);
+        const processor = audioProcessorRef.current;
+        if (processor) {
+            processor.port.postMessage({ type: "flush" });
+            flushTimeoutRef.current = window.setTimeout(finishRecording, 1000);
+        } else {
+            finishRecording();
+        }
+    };
+
+    const toggleRecording = () => {
+        if (isRecording) {
+            stopRecording();
+            return;
+        }
+        void startRecording();
+    };
 
 
     return (
@@ -200,10 +468,39 @@ function ChatWindow({ isSidebarOpen, onToggleSidebar }) {
                        }}
                     >
                     </input>
-                    <button id="submit" type="button" onClick={getReply} disabled={loading || !prompt.trim()} aria-label="Send message">
+                    <button
+                        type="button"
+                        className={`voiceButton${isRecording ? " isRecording" : ""}`}
+                        onClick={toggleRecording}
+                        disabled={loading || isTranscribing || isStartingRecording}
+                        aria-label={isRecording ? "Stop recording" : "Start voice recording"}
+                        aria-pressed={isRecording}
+                        title={isRecording ? "Stop recording" : "Start voice recording"}
+                    >
+                        <i className={`fa-solid ${isRecording ? "fa-stop" : "fa-microphone"}`}></i>
+                    </button>
+                    <button
+                        id="submit"
+                        type="button"
+                        onClick={getReply}
+                        disabled={loading || isStartingRecording || isRecording || isTranscribing || !prompt.trim()}
+                        aria-label="Send message"
+                    >
                         <i className="fa-solid fa-paper-plane"></i>
                     </button>
                 </div>
+                {transcriptPreview && (
+                    <p className="transcriptPreview" role="status">
+                        Listening: {transcriptPreview}
+                    </p>
+                )}
+                {(isStartingRecording || isRecording || isTranscribing || voiceError) && (
+                    <p className={`voiceStatus${voiceError ? " voiceError" : ""}`} role={voiceError ? "alert" : "status"}>
+                        {voiceError || (isStartingRecording
+                            ? "Connecting to realtime transcription…"
+                            : isRecording ? "Listening… select stop when finished." : "Finalizing transcript…")}
+                    </p>
+                )}
                 <p className="info">
                     SigmaGPT can make mistakes. Check important info. see Cookie Preferences.
                 </p>

@@ -4,6 +4,7 @@ import cors from "cors";
 import mongoose from "mongoose";
 import authRoutes from "./routes/auth.js";
 import chatRoutes from "./routes/chat.js";
+import realtimeRoutes, { attachRealtimeWebSocket } from "./routes/realtime.js";
 import { authenticate } from "./middleware/authenticate.js";
 
 const app = express();
@@ -13,6 +14,7 @@ app.use(express.json());
 app.use(cors());
 
 app.use("/api/auth", authRoutes);
+app.use("/api/audio", authenticate, realtimeRoutes);
 app.use("/api", authenticate, chatRoutes);
 app.get("/health", (req, res) => {
     res.json({
@@ -29,7 +31,6 @@ app.use((error, req, res, next) => {
     if (error instanceof SyntaxError && "body" in error) {
         return res.status(400).json({ error: "Invalid JSON body" });
     }
-
     console.error(error);
     return res.status(500).json({ error: "Internal server error" });
 });
@@ -53,9 +54,10 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 } else {
     connectDB().then(() => {
         if (mongoose.connection.readyState === 1) {
-            app.listen(PORT, () => {
+            const server = app.listen(PORT, () => {
                 console.log(`server running on ${PORT}`);
             });
+            attachRealtimeWebSocket(server);
         }
     });
 }
