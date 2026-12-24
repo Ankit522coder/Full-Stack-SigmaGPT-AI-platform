@@ -16,6 +16,9 @@ app.use(cors());
 app.use("/api/auth", authRoutes);
 app.use("/api/audio", authenticate, realtimeRoutes);
 app.use("/api", authenticate, chatRoutes);
+app.get("/", (req, res) => {
+    res.json({ status: "ok", message: "SigmaGPT backend is running" });
+});
 app.get("/health", (req, res) => {
     res.json({
         status: "ok",
