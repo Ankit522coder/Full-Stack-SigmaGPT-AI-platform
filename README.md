@@ -264,6 +264,6 @@ TODO: Capture and add screenshots to a `screenshots/` directory.
 
 **Ankit Nain**
 
-- GitHub: [Ankit522coder](https://github.com/Ankit522coder)
-- LinkedIn: (https://www.linkedin.com/feed/foryou/)
-- Email: (sagarnain18131421@gmail.com)
+- [GitHub](https://github.com/Ankit522coder)
+- [LinkedIn](https://www.linkedin.com/feed/foryou/)
+- [Email](sagarnain18131421@gmail.com)
